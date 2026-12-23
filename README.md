@@ -12,29 +12,29 @@ SaaS and API billing, rent and membership payments, creator subscriptions, anyth
 
 ## Why it is safe for the subscriber
 
-- **Plans are immutable.** A price change is a new plan the subscriber must opt in to.
-- **At most one charge per schedule slot.** Missed periods are not back-billed in bulk, but the schedule stays on its original grid, so after a long gap the first late charge can be followed by one more charge shortly after (see limits).
+- **Plans are immutable, and you sign the plan you expect.** `subscribe` takes the full plan (merchant, token, amount, period, max cycles) as an argument and fails with `PlanMismatch` if the stored plan differs, so a plan id swapped under you cannot capture your subscription. A price change is a new plan the subscriber must opt in to.
+- **Charges are at least one period apart.** After each charge the next one is due a full period later, so a late charge is never followed by a quick second one, and missed periods are not back-billed. Keeper delays shift the schedule later, never earlier.
 - **Bounded by your own allowance.** Total pulled can never exceed the allowance and expiry you set on the token. That allowance belongs to the whole contract, not to one plan (see limits). Revoking it (`approve 0`) stops charges even without cancelling.
 - **Money only moves subscriber → plan merchant, in the plan amount.** Anyone may call `charge`, so no operator key is needed.
 - `max_cycles` ends a plan after N charges. The subscriber can `cancel` at any time.
 
 ## What works (verified on testnet)
 
-- `contracts/subscriptions`: `create_plan`, `subscribe`, `charge`, `cancel`, views `plan`, `subscription`, `is_due`. 9 unit tests.
+- `contracts/subscriptions`: `create_plan`, `subscribe`, `charge`, `cancel`, views `plan`, `subscription`, `is_due`. 13 unit tests.
 - `demo/demo.mjs`: end-to-end run on testnet with the native XLM token contract.
 
-### Testnet proof (run of 2026-12-21)
+### Testnet proof (run of 2026-12-23)
 
 | Item | Value |
 | --- | --- |
-| Contract | `CDNSM7NGAOCPLT4Y2TQPBVRFKLLVHKTCBRFDUFCPTQMZTQ6LU2Q4AF3E` |
-| Deploy tx | `e55914e753ffdc4e63c1be98f0a7b77f273e816a1f66504cb150a9ffb6844791` |
-| Plan created (5 XLM every 15 s, max 3) | `ef6773e38f1e4694292a61801de50514cb2cf21bd3713cd98443514dfc1ada60` |
-| Subscriber approves 12 XLM | `b635f1bd1b3a7c55503ee718672a303ae971f6030232e6e6f8964da9bc3144b4` |
-| Subscribe | `de6871fe076ad5c747a36169737bd58f6fc47878396376e2b90cb7b41b25db72` |
-| Charge, cycle 1 | `06402047d6811b4fc524153c6ebe0a612f3be6c35ff97b1fd16a817598724504` |
-| Charge, cycle 2 | `bdf75c23415b957a4239744dd555555b4234288978e07ed502c2c37037633627` |
-| Subscriber revokes allowance | `24201632022c7a2b0c4de82c1177db8b6524ae4f4a04b9d68fe7b322704e94dd` |
+| Contract | `CDCKZF6LA6FQRVJSWNTFJT3UJGHESOVT77SF4VCTJ5YOCF7MIO5J6FPR` |
+| Deploy tx | `c399cae452060df854662bf1bd7bead4a302dcf947453671d6be9af1ad7105fb` |
+| Plan created (5 XLM every 15 s, max 3) | `eae10da76c0d41f853b6a1a3910d25f3fe4b6a0b5a8ce268965eb948fcc10215` |
+| Subscriber approves 12 XLM | `47f712ce85e3760e3b52a62ba3a26e74c39991090b6c41062bb12eca12233e76` |
+| Subscribe (signs the expected plan) | `259238c1aeabce70cc077e5da3a7c6cec948abd1036ce61c63ee2728a33821de` |
+| Charge, cycle 1 | `4b4182ee4d38b78006ee57d7a6b0b39ab769315b5638a8cbc7ff5505e7df8d69` |
+| Charge, cycle 2 | `c29807da509df3e981448042b806a88d4c2f4fc382bd4bc3d011fb8ade7c7432` |
+| Subscriber revokes allowance | `bb74944b172b590f679093846bbd0b99dec5e2290ca77c73b983d60819b360d7` |
 
 In the same run an immediate second charge was rejected as `NotDue`, and a charge after the allowance was revoked was refused by the token. The merchant received exactly 10 XLM.
 
@@ -59,8 +59,8 @@ No secrets needed; the demo creates and friendbot-funds throwaway accounts. Opti
 
 - **No delegated auth.** This was first pitched as using Protocol 27 delegated authentication. On inspection that feature is for smart accounts forwarding authorization to other signers, not for pull payments, so this uses the standard SEP-41 allowance instead.
 - **The allowance is shared across all of a subscriber's plans.** If Alice joins two plans, both draw from the one allowance she gave this contract, so a fast plan can use up the allowance meant for a slower one, and cancelling one subscription does not reduce it. Approve only what you are willing to spend across all plans.
-- **Catch-up after a gap:** the next due time moves forward on a fixed grid, so after a long gap one charge can be followed by a second shortly afterwards (never more than one per call, and never for periods that were fully skipped).
-- Plan and contract storage have no TTL extension beyond the subscription entry itself; a long-idle plan may need restoring. A merchant cannot retire a plan, and a `period` near the u64 maximum makes charges abort.
+- **Schedule drift:** the next due time is the charge time plus one period, so a late keeper pushes every later charge later. Skipped periods are never billed.
+- Plan and contract storage have no TTL extension beyond the subscription entry itself; a long-idle plan may need restoring. A merchant cannot retire a plan, and a `period` near the u64 maximum means the next charge is effectively never due.
 - `cancel` and `max_cycles` are unit-tested but not shown in the testnet demo.
 - A failed charge (no balance or allowance) just fails the transaction. There is no grace period, retry schedule or dunning logic.
 - One token per plan, fixed amount; no usage-based billing, trials or proration.

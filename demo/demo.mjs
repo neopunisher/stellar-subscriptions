@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Keypair, Operation, Asset, Address, hash, nativeToScVal } from '@stellar/stellar-sdk';
+import { Keypair, Operation, Asset, Address, hash, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import { server, PASSPHRASE, fund, send, call, view, addr, i128, u64, sleep } from './lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -36,7 +36,13 @@ const ledger = (await server.getLatestLedger()).sequence;
 const ap = await send(alice, call(native, 'approve', [
   addr(alice.publicKey()), addr(subs), i128(12n * X), nativeToScVal(ledger + 2000, { type: 'u32' })]));
 log('alice approves 12 XLM  ', ap.hash);
-const sub = await send(alice, call(subs, 'subscribe', [addr(alice.publicKey()), u64(1)]));
+// Alice signs the plan she expects (struct fields are sorted by name); the call fails if the stored plan differs.
+const entry = (k, v) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v });
+const expectedPlan = xdr.ScVal.scvMap([
+  entry('amount', i128(5n * X)), entry('max_cycles', nativeToScVal(3, { type: 'u32' })),
+  entry('merchant', addr(merchant.publicKey())), entry('period', u64(PERIOD)), entry('token', addr(native)),
+]);
+const sub = await send(alice, call(subs, 'subscribe', [addr(alice.publicKey()), u64(1), expectedPlan]));
 log('alice subscribes       ', sub.hash);
 
 const charge = async (label) => {

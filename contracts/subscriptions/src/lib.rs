@@ -33,6 +33,7 @@ pub enum Error {
     NotDue = 4,
     Cancelled = 5,
     Finished = 6,
+    PlanMismatch = 7,
 }
 
 #[contracttype]
@@ -149,10 +150,25 @@ impl Subscriptions {
 
     /// Opt in to a plan. The first charge is due immediately. The subscriber
     /// must separately `approve` this contract on the plan's token.
-    pub fn subscribe(env: Env, subscriber: Address, plan_id: u64) -> Result<u64, Error> {
+    ///
+    /// `expected` is the plan the subscriber believes they are joining; it is
+    /// part of what they sign, and the call fails with `PlanMismatch` if the
+    /// stored plan differs (for example if the plan id was taken by someone
+    /// else's plan between the subscriber looking and signing).
+    pub fn subscribe(
+        env: Env,
+        subscriber: Address,
+        plan_id: u64,
+        expected: Plan,
+    ) -> Result<u64, Error> {
         subscriber.require_auth();
-        if !env.storage().persistent().has(&Key::Plan(plan_id)) {
-            return Err(Error::UnknownPlan);
+        let stored: Plan = env
+            .storage()
+            .persistent()
+            .get(&Key::Plan(plan_id))
+            .ok_or(Error::UnknownPlan)?;
+        if stored != expected {
+            return Err(Error::PlanMismatch);
         }
         let id = next(&env, &Key::NextSub);
         let key = Key::Sub(id);
@@ -198,9 +214,9 @@ impl Subscriptions {
         if now < sub.next_due {
             return Err(Error::NotDue);
         }
-        // Advance past `now` in whole periods: one charge per call, no back-billing.
-        let missed = (now - sub.next_due) / plan.period;
-        sub.next_due += (missed + 1) * plan.period;
+        // The next charge is a full period after this one: one charge per call,
+        // no back-billing, and never two charges closer together than `period`.
+        sub.next_due = now.saturating_add(plan.period);
         sub.charged += 1;
         env.storage().persistent().set(&key, &sub);
         bump(&env, &key);

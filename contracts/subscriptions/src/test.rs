@@ -48,7 +48,8 @@ fn with_plan(t: &mut T, max_cycles: u32) -> (u64, u64) {
         t.c.create_plan(&t.merchant, &t.token, &100, &PERIOD, &max_cycles);
     let exp = t.env.ledger().sequence() + 1_000;
     t.tok.approve(&t.alice, &t.cid, &10_000, &exp);
-    let sub = t.c.subscribe(&t.alice, &plan);
+    let p = t.c.plan(&plan).unwrap();
+    let sub = t.c.subscribe(&t.alice, &plan, &p);
     (plan, sub)
 }
 
@@ -112,7 +113,8 @@ fn allowance_bounds_total_pulled() {
     let plan = t.c.create_plan(&t.merchant, &t.token, &100, &PERIOD, &0);
     let exp = t.env.ledger().sequence() + 1_000;
     t.tok.approve(&t.alice, &t.cid, &150, &exp); // only 1.5 charges worth
-    let sub = t.c.subscribe(&t.alice, &plan);
+    let p = t.c.plan(&plan).unwrap();
+    let sub = t.c.subscribe(&t.alice, &plan, &p);
     t.c.charge(&sub);
     advance(&t, PERIOD);
     assert!(t.c.try_charge(&sub).is_err());
@@ -153,7 +155,17 @@ fn bad_plans_and_unknown_ids_rejected() {
         Err(Ok(Error::BadPlan))
     );
     assert_eq!(
-        t.c.try_subscribe(&t.alice, &42),
+        t.c.try_subscribe(
+            &t.alice,
+            &42,
+            &Plan {
+                merchant: t.merchant.clone(),
+                token: t.token.clone(),
+                amount: 1,
+                period: 1,
+                max_cycles: 0
+            }
+        ),
         Err(Ok(Error::UnknownPlan))
     );
     assert_eq!(t.c.try_charge(&42), Err(Ok(Error::UnknownSubscription)));
@@ -173,17 +185,35 @@ fn plans_cannot_change_so_subscribers_keep_their_price() {
 }
 
 #[test]
-fn late_charge_can_be_followed_by_a_second_one_on_the_original_grid() {
-    // Documents the schedule behaviour: next_due moves on a fixed grid.
+fn charges_are_at_least_one_period_apart_even_when_late() {
     let mut t = setup();
     let (_, sub) = with_plan(&mut t, 0);
-    t.c.charge(&sub); // due at T0, next_due = T0 + P
-    advance(&t, PERIOD * 5 + PERIOD - 1); // just before the 7th slot boundary... now = T0 + 6P - 1
-    t.c.charge(&sub); // charged late; next_due moves to T0 + 6P
-    advance(&t, 1); // now = T0 + 6P
-    t.c.charge(&sub); // a second charge one second later
-    assert_eq!(t.tok.balance(&t.merchant), 300);
+    t.c.charge(&sub);
+    advance(&t, PERIOD * 5 + PERIOD - 1); // charged very late
+    t.c.charge(&sub);
+    advance(&t, 1); // one second later: not due, the next charge is a full period away
     assert_eq!(t.c.try_charge(&sub), Err(Ok(Error::NotDue)));
+    advance(&t, PERIOD - 1);
+    t.c.charge(&sub);
+    assert_eq!(t.tok.balance(&t.merchant), 300);
+}
+
+#[test]
+fn subscribe_fails_if_the_plan_is_not_the_one_expected() {
+    let mut t = setup();
+    let (plan, _) = with_plan(&mut t, 0);
+    let mut wrong = t.c.plan(&plan).unwrap();
+    wrong.amount = 99;
+    assert_eq!(
+        t.c.try_subscribe(&t.alice, &plan, &wrong),
+        Err(Ok(Error::PlanMismatch))
+    );
+    let mut other = t.c.plan(&plan).unwrap();
+    other.merchant = Address::generate(&t.env);
+    assert_eq!(
+        t.c.try_subscribe(&t.alice, &plan, &other),
+        Err(Ok(Error::PlanMismatch))
+    );
 }
 
 #[test]
@@ -191,7 +221,8 @@ fn allowance_is_shared_between_plans() {
     let mut t = setup();
     let (_, sub_a) = with_plan(&mut t, 0);
     let plan_b = t.c.create_plan(&t.merchant, &t.token, &100, &1, &0);
-    let sub_b = t.c.subscribe(&t.alice, &plan_b);
+    let pb = t.c.plan(&plan_b).unwrap();
+    let sub_b = t.c.subscribe(&t.alice, &plan_b, &pb);
     // Shrink the single allowance to exactly two charges.
     let exp = t.env.ledger().sequence() + 1_000;
     t.tok.approve(&t.alice, &t.cid, &200, &exp);

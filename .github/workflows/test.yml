@@ -1,0 +1,15 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    env:
+      STELLAR_CLI_VERSION: 30.0.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - run: cargo build --release --target wasm32v1-none

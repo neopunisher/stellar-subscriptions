@@ -4,6 +4,8 @@ Recurring payments without handing anyone your keys. A merchant publishes a plan
 
 Built for Stellar Hacks: Full Orbit.
 
+**Why Stellar:** Soroban tokens follow the SEP-41 allowance model, so a subscriber's spending limit is enforced by the token itself, not by trusting the merchant.
+
 ## Who it is for
 
 SaaS and API billing, rent and membership payments, creator subscriptions, anything where a payee needs to pull a fixed amount on a schedule and the payer wants firm limits.

@@ -5,7 +5,7 @@
  },
  {
   "frame": "02-what.png",
-  "text": "A merchant publishes a plan with a token, an amount and a period, and it can never change. A subscriber opts in and gives the contract a normal token allowance. The subscriber signs the plan they expect, so a swapped plan can't capture them. Anyone can then trigger a charge, never sooner than one period after the last. Missed periods aren't billed, and the contract can never pull more than the subscriber's own allowance."
+  "text": "A merchant publishes a plan with a token, an amount and a period, and it can never change. A subscriber opts in and gives the contract a normal token allowance. The subscriber signs the plan they expect, so a wrong plan can't capture them. Anyone can then trigger a charge, never sooner than one period after that subscription's last charge. Missed periods aren't billed, and the contract can never pull more than the subscriber's own allowance."
  },
  {
   "frame": "03-tests.png",

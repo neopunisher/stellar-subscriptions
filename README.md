@@ -12,8 +12,8 @@ SaaS and API billing, rent and membership payments, creator subscriptions, anyth
 
 ## Why it is safe for the subscriber
 
-- **Plans are immutable, and you sign the plan you expect.** `subscribe` takes the full plan (merchant, token, amount, period, max cycles) as an argument and fails with `PlanMismatch` if the stored plan differs, so a plan id swapped under you cannot capture your subscription. A price change is a new plan the subscriber must opt in to.
-- **Charges are at least one period apart.** After each charge the next one is due a full period later, so a late charge is never followed by a quick second one, and missed periods are not back-billed. Keeper delays shift the schedule later, never earlier.
+- **Plans are immutable, and you sign the plan you expect.** `subscribe` takes the full plan (merchant, token, amount, period, max cycles) as an argument and fails with `PlanMismatch` if the stored plan differs, so a wrong or not-yet-created plan id cannot capture your subscription. A price change is a new plan the subscriber must opt in to.
+- **Each subscription is charged at least one period apart.** After each charge the next one is due a full period later, so a late charge is never followed by a quick second one, and missed periods are not back-billed. Keeper delays shift the schedule later, never earlier.
 - **Bounded by your own allowance.** Total pulled can never exceed the allowance and expiry you set on the token. That allowance belongs to the whole contract, not to one plan (see limits). Revoking it (`approve 0`) stops charges even without cancelling.
 - **Money only moves subscriber → plan merchant, in the plan amount.** Anyone may call `charge`, so no operator key is needed.
 - `max_cycles` ends a plan after N charges. The subscriber can `cancel` at any time.
@@ -61,6 +61,7 @@ No secrets needed; the demo creates and friendbot-funds throwaway accounts. Opti
 - **The allowance is shared across all of a subscriber's plans.** If Alice joins two plans, both draw from the one allowance she gave this contract, so a fast plan can use up the allowance meant for a slower one, and cancelling one subscription does not reduce it. Approve only what you are willing to spend across all plans.
 - **Schedule drift:** the next due time is the charge time plus one period, so a late keeper pushes every later charge later. Skipped periods are never billed.
 - Plan and contract storage have no TTL extension beyond the subscription entry itself; a long-idle plan may need restoring. A merchant cannot retire a plan, and a `period` near the u64 maximum means the next charge is effectively never due.
+- The same subscriber can subscribe to the same plan more than once; each subscription has its own schedule, and the allowance still bounds the total.
 - `cancel` and `max_cycles` are unit-tested but not shown in the testnet demo.
 - A failed charge (no balance or allowance) just fails the transaction. There is no grace period, retry schedule or dunning logic.
 - One token per plan, fixed amount; no usage-based billing, trials or proration.

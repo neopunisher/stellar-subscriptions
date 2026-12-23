@@ -38,6 +38,8 @@ In the same run an immediate second charge was rejected as `NotDue`, and a charg
 
 ## How to run
 
+**One command:** `make demo` (builds, installs dependencies and runs the demo; needs Rust and Node 22.12+; `make test` runs the unit tests only). The step-by-step version is below.
+
 Requirements: Rust with the `wasm32v1-none` target, Node 22.12+.
 
 ```sh

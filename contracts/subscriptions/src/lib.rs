@@ -100,7 +100,9 @@ pub struct Cancelled {
 pub struct Subscriptions;
 
 fn bump(env: &Env, key: &Key) {
-    env.storage().persistent().extend_ttl(key, BUMP_THRESHOLD, BUMP_TO);
+    env.storage()
+        .persistent()
+        .extend_ttl(key, BUMP_THRESHOLD, BUMP_TO);
 }
 
 fn next(env: &Env, key: &Key) -> u64 {
@@ -126,11 +128,22 @@ impl Subscriptions {
         }
         let id = next(&env, &Key::NextPlan);
         let key = Key::Plan(id);
-        env.storage()
-            .persistent()
-            .set(&key, &Plan { merchant: merchant.clone(), token, amount, period, max_cycles });
+        env.storage().persistent().set(
+            &key,
+            &Plan {
+                merchant: merchant.clone(),
+                token,
+                amount,
+                period,
+                max_cycles,
+            },
+        );
         bump(&env, &key);
-        PlanCreated { plan_id: id, merchant }.publish(&env);
+        PlanCreated {
+            plan_id: id,
+            merchant,
+        }
+        .publish(&env);
         Ok(id)
     }
 
@@ -152,7 +165,12 @@ impl Subscriptions {
         };
         env.storage().persistent().set(&key, &sub);
         bump(&env, &key);
-        Subscribed { sub_id: id, plan_id, subscriber }.publish(&env);
+        Subscribed {
+            sub_id: id,
+            plan_id,
+            subscriber,
+        }
+        .publish(&env);
         Ok(id)
     }
 
@@ -168,7 +186,11 @@ impl Subscriptions {
         if !sub.active {
             return Err(Error::Cancelled);
         }
-        let plan: Plan = env.storage().persistent().get(&Key::Plan(sub.plan_id)).unwrap();
+        let plan: Plan = env
+            .storage()
+            .persistent()
+            .get(&Key::Plan(sub.plan_id))
+            .unwrap();
         if plan.max_cycles != 0 && sub.charged >= plan.max_cycles {
             return Err(Error::Finished);
         }
@@ -184,9 +206,18 @@ impl Subscriptions {
         bump(&env, &key);
 
         let me = env.current_contract_address();
-        token::Client::new(&env, &plan.token)
-            .transfer_from(&me, &sub.subscriber, &plan.merchant, &plan.amount);
-        Charged { sub_id, amount: plan.amount, cycle: sub.charged }.publish(&env);
+        token::Client::new(&env, &plan.token).transfer_from(
+            &me,
+            &sub.subscriber,
+            &plan.merchant,
+            &plan.amount,
+        );
+        Charged {
+            sub_id,
+            amount: plan.amount,
+            cycle: sub.charged,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -216,8 +247,12 @@ impl Subscriptions {
     /// True if `charge` would currently go through the contract's own checks
     /// (it does not look at the subscriber's balance or allowance).
     pub fn is_due(env: Env, sub_id: u64) -> bool {
-        let Some(sub) = Self::subscription(env.clone(), sub_id) else { return false };
-        let Some(plan) = Self::plan(env.clone(), sub.plan_id) else { return false };
+        let Some(sub) = Self::subscription(env.clone(), sub_id) else {
+            return false;
+        };
+        let Some(plan) = Self::plan(env.clone(), sub.plan_id) else {
+            return false;
+        };
         sub.active
             && (plan.max_cycles == 0 || sub.charged < plan.max_cycles)
             && env.ledger().timestamp() >= sub.next_due

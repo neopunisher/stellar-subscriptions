@@ -1,16 +1,13 @@
-// Shared helpers: RPC client, tx sending, muxed deposit addresses.
+// Shared helpers: RPC client, tx sending, read-only calls.
 import {
   rpc, TransactionBuilder, Networks, Operation, Address, BASE_FEE,
-  encodeMuxedContractAddress, nativeToScVal, scValToNative, hash,
+  nativeToScVal, scValToNative,
 } from '@stellar/stellar-sdk';
 
 export const PASSPHRASE = Networks.TESTNET;
 export const server = new rpc.Server(process.env.RPC_URL ?? 'https://soroban-testnet.stellar.org');
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** The per-user deposit address: the hub contract id plus a u64, as a W... strkey. */
-export const depositAddress = (hubId, id) => encodeMuxedContractAddress(hubId, String(id));
 
 export const addr = (a) => Address.fromString(a).toScVal();
 export const i128 = (n) => nativeToScVal(BigInt(n), { type: 'i128' });
@@ -56,42 +53,3 @@ export async function view(kp, contract, fn, args) {
   return scValToNative(sim.result.retval);
 }
 
-/**
- * Find token transfers that were sent to a muxed deposit address of `hubId`.
- * A transfer to W(hub, id) is emitted as topics [transfer, from, hub, asset]
- * with data {amount, to_muxed_id}. Plain transfers (no mux id) carry no
- * attribution and are returned in `unattributed` instead.
- */
-export async function scanDeposits(hubId, startLedger, cursor) {
-  const hubTopic = Address.fromString(hubId).toScVal().toXDR('base64');
-  const filters = [{ type: 'contract', topics: [['*', '*', hubTopic, '*']] }];
-  const out = { deposits: [], unattributed: [], cursor, latestLedger: startLedger };
-  for (;;) {
-    const req = cursor
-      ? { cursor, limit: 200, filters }
-      : { startLedger, limit: 200, filters };
-    const page = await server.getEvents(req);
-    out.latestLedger = page.latestLedger;
-    for (const e of page.events) {
-      const topics = e.topic.map(scValToNative);
-      if (topics[0] !== 'transfer' || topics[2] !== hubId) continue;
-      const data = scValToNative(e.value);
-      const token = e.contractId.toString();
-      if (data && typeof data === 'object' && data.to_muxed_id !== undefined && data.to_muxed_id !== null) {
-        out.deposits.push({
-          eventId: e.id, txHash: e.txHash, token, from: topics[1],
-          amount: BigInt(data.amount), muxId: BigInt(data.to_muxed_id),
-        });
-      } else {
-        out.unattributed.push({ eventId: e.id, token, from: topics[1], amount: BigInt(data?.amount ?? data) });
-      }
-    }
-    if (!page.events.length) break;
-    out.cursor = page.cursor;
-    cursor = page.cursor;
-    if (page.events.length < 200) break;
-  }
-  return out;
-}
-
-export const refId = (eventId) => Buffer.from(hash(Buffer.from(eventId)));

@@ -6,13 +6,13 @@ Built for Stellar Hacks: Full Orbit.
 
 ## Who it is for
 
-SaaS and API billing, rent and membership payments, creator subscriptions, anything where a payee needs to pull a fixed amount on a schedule and the payer wants hard limits.
+SaaS and API billing, rent and membership payments, creator subscriptions, anything where a payee needs to pull a fixed amount on a schedule and the payer wants firm limits.
 
 ## Why it is safe for the subscriber
 
 - **Plans are immutable.** A price change is a new plan the subscriber must opt in to.
-- **One charge per period.** Missed periods are not back-billed; the schedule just moves on.
-- **Bounded by your own allowance.** Total pulled can never exceed the allowance and expiry you set on the token. Revoking it (`approve 0`) stops charges even without cancelling.
+- **At most one charge per schedule slot.** Missed periods are not back-billed in bulk, but the schedule stays on its original grid, so after a long gap the first late charge can be followed by one more charge shortly after (see limits).
+- **Bounded by your own allowance.** Total pulled can never exceed the allowance and expiry you set on the token. That allowance belongs to the whole contract, not to one plan (see limits). Revoking it (`approve 0`) stops charges even without cancelling.
 - **Money only moves subscriber → plan merchant, in the plan amount.** Anyone may call `charge`, so no operator key is needed.
 - `max_cycles` ends a plan after N charges. The subscriber can `cancel` at any time.
 
@@ -56,6 +56,10 @@ No secrets needed; the demo creates and friendbot-funds throwaway accounts. Opti
 ## Honest limits
 
 - **No delegated auth.** This was first pitched as using Protocol 27 delegated authentication. On inspection that feature is for smart accounts forwarding authorization to other signers, not for pull payments, so this uses the standard SEP-41 allowance instead.
+- **The allowance is shared across all of a subscriber's plans.** If Alice joins two plans, both draw from the one allowance she gave this contract, so a fast plan can use up the allowance meant for a slower one, and cancelling one subscription does not reduce it. Approve only what you are willing to spend across all plans.
+- **Catch-up after a gap:** the next due time moves forward on a fixed grid, so after a long gap one charge can be followed by a second shortly afterwards (never more than one per call, and never for periods that were fully skipped).
+- Plan and contract storage have no TTL extension beyond the subscription entry itself; a long-idle plan may need restoring. A merchant cannot retire a plan, and a `period` near the u64 maximum makes charges abort.
+- `cancel` and `max_cycles` are unit-tested but not shown in the testnet demo.
 - A failed charge (no balance or allowance) just fails the transaction. There is no grace period, retry schedule or dunning logic.
 - One token per plan, fixed amount; no usage-based billing, trials or proration.
 - Time is the ledger close timestamp (seconds); a charge can land slightly after its due time.

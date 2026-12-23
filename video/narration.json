@@ -1,0 +1,26 @@
+[
+ {
+  "frame": "01-title.png",
+  "text": "This is Subscriptions, my entry for Stellar Hacks: Full Orbit. It's recurring payments where the payer keeps hard limits."
+ },
+ {
+  "frame": "02-what.png",
+  "text": "A merchant publishes a plan with a token, an amount and a period, and it can never change. A subscriber opts in and gives the contract a normal token allowance. Anyone can then trigger a charge once per period. Missed periods aren't billed later, and the contract can never pull more than the subscriber's own allowance."
+ },
+ {
+  "frame": "03-tests.png",
+  "text": "Nine tests cover charging on schedule, no back-billing, the cycle limit, cancelling, and an allowance that runs out or is revoked."
+ },
+ {
+  "frame": "04-testnet-run.png",
+  "text": "Here's the testnet run. The merchant creates a plan for five lumens every fifteen seconds. Alice approves twelve and subscribes. The first charge goes through, an immediate second charge is rejected as not due, and the next period charges again. Then Alice revokes her allowance, and the next charge is refused by the token. The merchant received exactly ten lumens."
+ },
+ {
+  "frame": "05-limits.png",
+  "text": "The honest limits: there's no grace period or retry logic when a charge fails, no usage-based billing, and no front end. It uses the standard token allowance, so it doesn't use Protocol 27 delegated auth. It's unaudited, and testnet only."
+ },
+ {
+  "frame": "06-end.png",
+  "text": "The contract and the demo are in the repo. Thanks for watching."
+ }
+]

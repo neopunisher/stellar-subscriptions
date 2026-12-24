@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/banner.png" alt="stellar-subscriptions" width="100%"></p>
+
 # subscriptions: capped, revocable pull payments on Stellar
 
 Recurring payments without handing anyone your keys. A merchant publishes a plan, a subscriber opts in and gives the contract a normal SEP-41 **allowance**, and anyone (the merchant, a keeper bot) can trigger each charge once per period.
